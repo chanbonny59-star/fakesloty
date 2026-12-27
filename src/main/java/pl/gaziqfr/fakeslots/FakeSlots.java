@@ -17,12 +17,14 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class FakeSlots extends JavaPlugin implements Listener {
     private volatile long lastMotdRotation;
     private volatile int motdFrame;
+    private volatile int displayedOnline;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         getServer().getPluginManager().registerEvents(this, this);
         lastMotdRotation = System.currentTimeMillis();
+        refreshDisplayedOnline();
         getLogger().info("FakeSlots enabled.");
     }
 
@@ -32,7 +34,7 @@ public final class FakeSlots extends JavaPlugin implements Listener {
 
         if (cfg.getBoolean("player-count.enabled", true)) {
             int max = Math.max(1, cfg.getInt("player-count.max-slots", 200));
-            int online = Math.min(getDisplayedOnline(cfg), max);
+            int online = Math.min(displayedOnline, max);
             event.setHidePlayers(false);
             event.setNumPlayers(online);
             event.setMaxPlayers(max);
@@ -65,6 +67,10 @@ public final class FakeSlots extends JavaPlugin implements Listener {
             UUID id = UUID.nameUUIDFromBytes(("FakeSlots:" + name).getBytes(StandardCharsets.UTF_8));
             sample.add(new PaperServerListPingEvent.ListedPlayerInfo(name, id));
         }
+    }
+
+    private void refreshDisplayedOnline() {
+        displayedOnline = getDisplayedOnline(getConfig());
     }
 
     private int getDisplayedOnline(FileConfiguration cfg) {
@@ -107,6 +113,7 @@ public final class FakeSlots extends JavaPlugin implements Listener {
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
             reloadConfig();
+            refreshDisplayedOnline();
             motdFrame = 0;
             lastMotdRotation = System.currentTimeMillis();
             sender.sendMessage(ChatColor.GREEN + "FakeSlots: konfiguracja przeladowana.");
