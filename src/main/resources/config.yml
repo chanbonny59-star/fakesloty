@@ -15,6 +15,16 @@ player-count:
       - "Cytrus"
       - "GaziqFr"
 
+tab:
+  enabled: true
+  names:
+    - "Steve"
+    - "Alex"
+    - "Notch"
+    - "Herobrine"
+    - "Cytrus"
+    - "GaziqFr"
+
 motd:
   enabled: true
   interval-seconds: 5
