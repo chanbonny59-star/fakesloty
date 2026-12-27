@@ -2,8 +2,9 @@ name: FakeSlots
 version: 1.0.0
 main: pl.gaziqfr.fakeslots.FakeSlots
 api-version: '1.21'
+depend: [ProtocolLib]
 author: GaziqFr
-description: Custom server-list player counts and rotating MOTD.
+description: Fake server-list counts, MOTD and visual tab-list entries.
 commands:
   fakeslots:
     description: FakeSlots administration
