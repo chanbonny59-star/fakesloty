@@ -1,15 +1,17 @@
 package pl.gaziqfr.fakeslots;
 
+import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.server.ServerListPingEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 public final class FakeSlots extends JavaPlugin implements Listener {
@@ -25,20 +27,43 @@ public final class FakeSlots extends JavaPlugin implements Listener {
     }
 
     @EventHandler
-    public void onServerListPing(ServerListPingEvent event) {
+    public void onServerListPing(PaperServerListPingEvent event) {
         FileConfiguration cfg = getConfig();
+
         if (cfg.getBoolean("player-count.enabled", true)) {
-            int online = getDisplayedOnline(cfg);
             int max = Math.max(1, cfg.getInt("player-count.max-slots", 200));
-            event.setNumPlayers(Math.min(online, max));
+            int online = Math.min(getDisplayedOnline(cfg), max);
+            event.setHidePlayers(false);
+            event.setNumPlayers(online);
             event.setMaxPlayers(max);
-            if (!cfg.getBoolean("player-count.sample-names.enabled", true)) {
-                event.setHidePlayers(true);
-            }
+            applyFakeSample(event, cfg);
         }
+
         if (cfg.getBoolean("motd.enabled", true)) {
             String motd = getCurrentMotd(cfg);
-            if (motd != null) event.setMotd(ChatColor.translateAlternateColorCodes('&', motd));
+            if (motd != null) {
+                event.setMotd(ChatColor.translateAlternateColorCodes('&', motd));
+            }
+        }
+    }
+
+    private void applyFakeSample(PaperServerListPingEvent event, FileConfiguration cfg) {
+        if (!cfg.getBoolean("player-count.sample-names.enabled", true)) {
+            event.getListedPlayers().clear();
+            return;
+        }
+
+        List<String> names = cfg.getStringList("player-count.sample-names.names");
+        List<PaperServerListPingEvent.ListedPlayerInfo> sample = event.getListedPlayers();
+        sample.clear();
+
+        for (String rawName : names) {
+            if (sample.size() >= 12) break;
+            String name = ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', rawName));
+            if (name == null || name.isBlank()) continue;
+            name = name.length() > 16 ? name.substring(0, 16) : name;
+            UUID id = UUID.nameUUIDFromBytes(("FakeSlots:" + name).getBytes(StandardCharsets.UTF_8));
+            sample.add(new PaperServerListPingEvent.ListedPlayerInfo(name, id));
         }
     }
 
@@ -46,15 +71,20 @@ public final class FakeSlots extends JavaPlugin implements Listener {
         if ("fixed".equalsIgnoreCase(cfg.getString("player-count.mode", "random"))) {
             return Math.max(0, cfg.getInt("player-count.value", 42));
         }
-        int min = cfg.getInt("player-count.min", 35);
-        int max = cfg.getInt("player-count.max", 58);
-        if (max < min) { int swap = min; min = max; max = swap; }
-        return Math.max(0, ThreadLocalRandom.current().nextInt(min, max + 1));
+        int min = Math.max(0, cfg.getInt("player-count.min", 35));
+        int max = Math.max(0, cfg.getInt("player-count.max", 58));
+        if (max < min) {
+            int swap = min;
+            min = max;
+            max = swap;
+        }
+        return ThreadLocalRandom.current().nextInt(min, max + 1);
     }
 
     private String getCurrentMotd(FileConfiguration cfg) {
         List<String> frames = cfg.getStringList("motd.frames");
         if (frames.isEmpty()) return null;
+
         long interval = Math.max(1, cfg.getLong("motd.interval-seconds", 5)) * 1000L;
         long now = System.currentTimeMillis();
         if (now - lastMotdRotation >= interval) {
