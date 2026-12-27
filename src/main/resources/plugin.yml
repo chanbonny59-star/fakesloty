@@ -1,0 +1,15 @@
+name: FakeSlots
+version: 1.0.0
+main: pl.gaziqfr.fakeslots.FakeSlots
+api-version: '1.21'
+author: GaziqFr
+description: Custom server-list player counts and rotating MOTD.
+commands:
+  fakeslots:
+    description: FakeSlots administration
+    usage: /fakeslots reload
+    permission: fakeslots.admin
+permissions:
+  fakeslots.admin:
+    description: Allows management of FakeSlots
+    default: op
