@@ -1,15 +1,28 @@
 package pl.gaziqfr.fakeslots;
 
+import com.comphenix.protocol.PacketType;
+import com.comphenix.protocol.ProtocolLibrary;
+import com.comphenix.protocol.ProtocolManager;
+import com.comphenix.protocol.events.PacketContainer;
+import com.comphenix.protocol.wrappers.EnumWrappers;
+import com.comphenix.protocol.wrappers.PlayerInfoData;
+import com.comphenix.protocol.wrappers.WrappedChatComponent;
+import com.comphenix.protocol.wrappers.WrappedGameProfile;
 import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
+import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -18,14 +31,41 @@ public final class FakeSlots extends JavaPlugin implements Listener {
     private volatile long lastMotdRotation;
     private volatile int motdFrame;
     private volatile int displayedOnline;
+    private ProtocolManager protocolManager;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        protocolManager = ProtocolLibrary.getProtocolManager();
         getServer().getPluginManager().registerEvents(this, this);
         lastMotdRotation = System.currentTimeMillis();
         refreshDisplayedOnline();
+
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            sendFakeTabEntries(player);
+        }
         getLogger().info("FakeSlots enabled.");
+    }
+
+    @Override
+    public void onDisable() {
+        if (protocolManager == null) return;
+        List<UUID> uuids = getFakeTabUuids();
+        if (uuids.isEmpty()) return;
+        PacketContainer packet = protocolManager.createPacket(PacketType.Play.Server.PLAYER_INFO_REMOVE);
+        packet.getUUIDLists().write(0, uuids);
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            try {
+                protocolManager.sendServerPacket(player, packet);
+            } catch (Exception exception) {
+                getLogger().warning("Could not remove fake tab entries for " + player.getName());
+            }
+        }
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        Bukkit.getScheduler().runTask(this, () -> sendFakeTabEntries(event.getPlayer()));
     }
 
     @EventHandler
@@ -49,6 +89,53 @@ public final class FakeSlots extends JavaPlugin implements Listener {
         }
     }
 
+    private void sendFakeTabEntries(Player viewer) {
+        if (!isEnabled() || !getConfig().getBoolean("tab.enabled", true)) return;
+
+        List<PlayerInfoData> entries = new ArrayList<>();
+        for (String rawName : getConfig().getStringList("tab.names")) {
+            String name = cleanName(rawName);
+            if (name == null) continue;
+
+            UUID uuid = fakeUuid(name);
+            WrappedGameProfile profile = new WrappedGameProfile(uuid, name);
+            entries.add(new PlayerInfoData(
+                    uuid,
+                    0,
+                    true,
+                    EnumWrappers.NativeGameMode.SURVIVAL,
+                    profile,
+                    WrappedChatComponent.fromText(name)
+            ));
+        }
+        if (entries.isEmpty()) return;
+
+        PacketContainer packet = protocolManager.createPacket(PacketType.Play.Server.PLAYER_INFO);
+        packet.getPlayerInfoActions().write(0, EnumSet.of(
+                EnumWrappers.PlayerInfoAction.ADD_PLAYER,
+                EnumWrappers.PlayerInfoAction.UPDATE_LISTED,
+                EnumWrappers.PlayerInfoAction.UPDATE_DISPLAY_NAME,
+                EnumWrappers.PlayerInfoAction.UPDATE_GAME_MODE,
+                EnumWrappers.PlayerInfoAction.UPDATE_LATENCY
+        ));
+        packet.getPlayerInfoDataLists().write(1, entries);
+
+        try {
+            protocolManager.sendServerPacket(viewer, packet);
+        } catch (Exception exception) {
+            getLogger().warning("Could not send fake tab entries to " + viewer.getName() + ": " + exception.getMessage());
+        }
+    }
+
+    private List<UUID> getFakeTabUuids() {
+        List<UUID> uuids = new ArrayList<>();
+        for (String rawName : getConfig().getStringList("tab.names")) {
+            String name = cleanName(rawName);
+            if (name != null) uuids.add(fakeUuid(name));
+        }
+        return uuids;
+    }
+
     private void applyFakeSample(PaperServerListPingEvent event, FileConfiguration cfg) {
         if (!cfg.getBoolean("player-count.sample-names.enabled", true)) {
             event.getListedPlayers().clear();
@@ -61,12 +148,20 @@ public final class FakeSlots extends JavaPlugin implements Listener {
 
         for (String rawName : names) {
             if (sample.size() >= 12) break;
-            String name = ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', rawName));
-            if (name == null || name.isBlank()) continue;
-            name = name.length() > 16 ? name.substring(0, 16) : name;
-            UUID id = UUID.nameUUIDFromBytes(("FakeSlots:" + name).getBytes(StandardCharsets.UTF_8));
-            sample.add(new PaperServerListPingEvent.ListedPlayerInfo(name, id));
+            String name = cleanName(rawName);
+            if (name == null) continue;
+            sample.add(new PaperServerListPingEvent.ListedPlayerInfo(name, fakeUuid(name)));
         }
+    }
+
+    private String cleanName(String rawName) {
+        String name = ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', rawName));
+        if (name == null || name.isBlank()) return null;
+        return name.length() > 16 ? name.substring(0, 16) : name;
+    }
+
+    private UUID fakeUuid(String name) {
+        return UUID.nameUUIDFromBytes(("FakeSlots:" + name).getBytes(StandardCharsets.UTF_8));
     }
 
     private void refreshDisplayedOnline() {
@@ -116,6 +211,9 @@ public final class FakeSlots extends JavaPlugin implements Listener {
             refreshDisplayedOnline();
             motdFrame = 0;
             lastMotdRotation = System.currentTimeMillis();
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                sendFakeTabEntries(player);
+            }
             sender.sendMessage(ChatColor.GREEN + "FakeSlots: konfiguracja przeladowana.");
             return true;
         }
