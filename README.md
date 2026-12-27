@@ -1,13 +1,19 @@
 # FakeSlots
 
-Paper 1.21+ plugin (Java 21) that customizes the Minecraft server-list ping response.
+Paper 1.21.4+ plugin (Java 21) for custom server-list counts, MOTD and visual fake players in TAB.
 
 ## Features
-- Fixed or randomized displayed online count.
+- Fixed or randomized displayed online count (one consistent value for all server-list pings until reload/restart).
 - Custom displayed maximum slots.
-- Fake sample names shown when hovering the player count (up to 12 configured names).
+- Fake sample names shown when hovering the player count.
+- Visual fake player entries in the in-game TAB list (ProtocolLib packets; no real connections or entities).
 - Rotating MOTD frames with legacy `&` colors.
 - `/fakeslots reload` command.
+
+## Dependencies
+- Paper 1.21.4+
+- Java 21
+- ProtocolLib 5.4.0 (install it in the server's `plugins` folder before FakeSlots).
 
 ## Build
 ```bash
@@ -18,5 +24,5 @@ Install the JAR from `target/` into the server `plugins` directory and edit `plu
 
 Permission: `fakeslots.admin` (default: operators).
 
-## Important
-FakeSlots changes only the server-list ping response. It does not create real player connections or change the actual online player list. Fake sample names are display-only entries in the server-list hover response.
+## Configuration
+Set `tab.enabled: true` and add the names you want under `tab.names`. The entries are client-side TAB-list fakes only: they do not join the server, move, chat, or count as real online players.
