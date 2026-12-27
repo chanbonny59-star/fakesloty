@@ -1,0 +1,27 @@
+player-count:
+  enabled: true
+  mode: random # fixed or random
+  value: 42
+  min: 35
+  max: 58
+  max-slots: 200
+  sample-names:
+    enabled: true
+    names:
+      - "Steve"
+      - "Alex"
+      - "Notch"
+      - "Herobrine"
+      - "Cytrus"
+      - "GaziqFr"
+
+motd:
+  enabled: true
+  interval-seconds: 5
+  frames:
+    - "&6&l✦ &eTwoj serwer &6&l✦\n&7Witaj! &aMilej gry!"
+    - "&b&l✦ &fTwoj serwer &b&l✦\n&7Dolacz juz teraz: &fplay.example.pl"
+
+peak:
+  enabled: true
+  value: 128
